@@ -1,0 +1,77 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Create Android project
+        run: |
+          M=p/app/src/main
+          mkdir -p $M/assets $M/res/drawable $M/java/com/my/trend4d
+          cp 4d.html $M/assets/
+          cp icon.png $M/res/drawable/
+          cp intro.mp4 $M/assets/
+          cat > p/settings.gradle <<'E'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          E
+          cat > p/app/build.gradle <<'E'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'com.my.trend4d'
+            compileSdk 34
+            defaultConfig { applicationId 'com.my.trend4d'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          E
+          cat > $M/AndroidManifest.xml <<'E'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="4D趋势分析" android:icon="@drawable/icon"
+              android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                android:configChanges="orientation|screenSize|uiMode">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          E
+          cat > $M/java/com/my/trend4d/MainActivity.java <<'E'
+          package com.my.trend4d;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.*;
+          public class MainActivity extends Activity {
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              WebView w = new WebView(this);
+              WebSettings s = w.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(true);
+              s.setMediaPlaybackRequiresUserGesture(false);
+              s.setAllowUniversalAccessFromFileURLs(true);
+              w.setWebViewClient(new WebViewClient());
+              setContentView(w);
+              w.loadUrl("file:///android_asset/4d.html");
+            }
+          }
+          E
+      - run: gradle -p p assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 4d-apk
+          path: p/app/build/outputs/apk/debug/app-debug.apk
