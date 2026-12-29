@@ -1,0 +1,112 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>4D 趋势分析</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}html{background:#000}
+body{margin:auto;background:transparent;color:#f2f2f2;font:15px/1.6 system-ui,sans-serif;max-width:560px}
+#bg{position:fixed;inset:0;z-index:-1;background:#000}#bg video{width:100%;height:100%;object-fit:cover}
+#bg:after{content:'';position:absolute;inset:0;background:linear-gradient(#000d,#0000 28%,#0000 52%,#000c)}
+#app{min-height:100vh;display:flex;flex-direction:column;padding:16px 16px 120px}
+header h2{font-size:21px;margin:4px 0}header p{margin:4px 0;color:#b5b5b5;font-size:14px}#msg{color:#e9c46a}
+#home{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;padding-top:40vh}
+.tag{align-self:center;padding:8px 18px;border-radius:14px;font-size:15px;color:#eee;background:linear-gradient(#3a3a3a,#111);box-shadow:inset 0 1px 0 #fff3,0 4px 12px #000}
+h1{text-align:center;font-size:44px;line-height:1.15;margin:4px 0 8px;font-weight:800;text-shadow:0 3px 0 #0006,0 6px 18px #000}h1 i{color:#aaa;font-weight:400;text-shadow:0 2px 0 #fff4,0 6px 14px #000}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+button{font:inherit;font-weight:600;border:0;color:#eee;transition:transform .15s}button:active{transform:translateY(2px) scale(.98)}
+.g button{min-height:64px;padding:8px;border-radius:22px;line-height:1.25;background:linear-gradient(160deg,#2a2218e6,#0a0806e6);border:1px solid #e9c46a40;box-shadow:inset 0 1px 1px #fff3,inset 0 -4px 8px #0008,0 8px 16px #000c;backdrop-filter:blur(4px)}
+.g button.on,button.main{color:#111;background:linear-gradient(#fff,#d4d4d4);box-shadow:inset 0 1px 1px #fff,0 6px 18px #fff2,0 6px 14px #000c}
+button.main{padding:12px 20px;border-radius:16px}
+section{background:#000b;backdrop-filter:blur(6px);border-radius:22px;padding:14px;margin-top:14px;overflow-x:auto;box-shadow:inset 0 1px 0 #fff2,0 12px 30px #000;animation:up .7s both}
+h2{font-size:15px;margin:0 0 8px;color:#e6e6e6}p{margin:6px 0;color:#9a9a9a}
+#out.rec section:not(:first-child),#out.bt section:first-child{display:none}
+.pearls{display:flex;gap:8px;padding:6px 0 10px}
+.pearl{flex:1;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:21px;letter-spacing:1px;color:#4a3205;background:radial-gradient(circle at 32% 28%,#fff8d6,#f2cf6b 28%,#c8941e 62%,#6e4a08);box-shadow:inset -6px -10px 18px #5a3a0066,inset 4px 6px 10px #fff8,0 14px 24px #000,0 0 30px #e9c46a40;animation:spit 1.1s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:calc(var(--i)*.18s + .2s)}
+@keyframes spit{from{opacity:0;transform:translate(-40px,-120px) scale(.2)}}
+@keyframes up{from{opacity:0;transform:translateY(24px)}}
+.tag,h1,.g button{animation:up .8s cubic-bezier(.2,.8,.2,1) backwards}
+#tabs{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:calc(100% - 32px);max-width:528px;display:flex;padding:8px;border-radius:34px;background:#111e;backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 #fff2,0 10px 30px #000}
+#tabs button{flex:1;padding:14px 4px;border-radius:26px;background:none;color:#aaa;font-size:16px}
+#tabs button.on{color:#111;background:linear-gradient(#fff,#d4d4d4);box-shadow:inset 0 1px 1px #fff,0 4px 10px #0008}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px;text-align:left;border-bottom:1px solid #fff2;white-space:nowrap}th{color:#9a9a9a}
+textarea{width:100%;height:90px;margin-bottom:8px;background:#050505;color:#ddd;border:1px solid #fff2;border-radius:12px}
+</style>
+<div id="bg"><video src="intro.mp4" autoplay muted loop playsinline></video></div>
+<div id="app"><header><h2>4D 号码趋势分析</h2><p>开奖是随机的，号码只是统计参考，不能提高中奖率。请量力而为。</p><p id="msg">请选择彩种。</p></header>
+<div id="home"><span class="tag">✦ 开奖数据统计工具</span><h1><i>4D</i> 开奖走势<br>一页看清</h1><div class="g" id="menu"></div></div>
+<div id="out" hidden></div>
+<section id="imp" hidden><h2>接口抓不到时，手动导入</h2><p>选好彩种后，把接口返回的 JSON（或缓存的 CSV）粘贴到这里。</p><textarea id="raw"></textarea><button class="main" onclick="manual()">分析粘贴的数据</button></section></div>
+<nav id="tabs"><button class="on" data-k="home">彩种</button><button data-k="rec">推荐</button><button data-k="bt">回测</button><button data-k="imp">导入</button></nav>
+<script>
+const MIN_DRAWS=30,LIMIT=30,OPERATORS=[['万能 Magnum','magnum'],['大马彩 Da Ma Cai','damacai'],['Sports Toto','toto'],['新加坡 4D','sg'],['9 Lotto','9lotto'],['GD Lotto','gd']];
+const $=id=>document.getElementById(id),D=[0,1,2,3,4,5,6,7,8,9],P=[0,1,2,3];
+const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let cur=null,busy=0;
+const url=c=>`https://4dlivetoday.com/api/v1/operators/${c}?limit=${LIMIT}`;
+function choose_operator(n){const o=OPERATORS[n-1];if(!o)return null;return{name:o[0],code:o[1],url:url(o[1])}}
+async function fetch_draws(u){let err;for(let i=0;i<4;i++){const c=new AbortController,t=setTimeout(()=>c.abort(),10000);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw Error('状态码 '+r.status);return await r.json()}catch(e){err=e}finally{clearTimeout(t)}}throw err}
+const pad=x=>{const s=String(x&&typeof x=='object'?x.number??x.value??'':x).trim();return /^\d{1,4}$/.test(s)?s.padStart(4,'0'):null};
+const list=v=>(Array.isArray(v)?v:typeof v=='string'?v.split(/[\s,|]+/):v&&typeof v=='object'?Object.values(v):[]).map(pad).filter(x=>x);
+function parse_draws(json){const out=[];(function walk(o,date){if(!o||typeof o!='object')return;
+ let d=date,a=[],b=[],c=[],s=[],k;const flat={};
+ (function f(x,depth){for(k in x){const v=x[k],key=k.toLowerCase().replace(/[^a-z0-9]/g,'');flat[key]=v;if(depth<1&&/^(results?|prizes?|data|numbers)$/.test(key)&&v&&!Array.isArray(v)&&typeof v=='object')f(v,depth+1)}})(o,0);
+ for(k in flat){const v=flat[k];if(/date/.test(k)&&/\d{4}|\d\d\D\d\d/.test(v))d=String(v).slice(0,10);
+  else if(/^(first|1st|prize1|firstprize|p1)/.test(k))a=[pad(v)];else if(/^(second|2nd|prize2|p2)/.test(k))b=[pad(v)];else if(/^(third|3rd|prize3|p3)/.test(k))c=[pad(v)];
+  else if(/special|starter/.test(k))s=list(v);}
+ let cons=[];for(k in flat)if(/consol/.test(k))cons=list(flat[k]);
+ if(a[0]&&b[0]&&c[0]){out.push({date:d||'?',nums:[a[0],b[0],c[0],...s,...cons],ns:s.length});return}
+ Object.values(o).forEach(v=>walk(v,d))})(json);
+ const iso=s=>{const m=s.match(/^(\d\d)\D(\d\d)\D(\d{4})/);return m?`${m[3]}-${m[2]}-${m[1]}`:s};
+ out.forEach(x=>x.date=iso(x.date));return out.sort((x,y)=>x.date.localeCompare(y.date)).slice(-LIMIT)}
+const flatten_draws=ds=>ds.flatMap(d=>d.nums.map((n,i)=>[d.date,i<3?['头奖','二奖','三奖'][i]:i<3+(d.ns??10)?'特别奖':'安慰奖',n]));
+function cache_draws(code,ds){if(ds){set('csv_'+code,ds.map(d=>[d.date,d.ns,...d.nums].join(',')).join('\n'));return ds}return from_csv(get('csv_'+code)||'')}
+const from_csv=t=>t.trim().split('\n').filter(x=>x).map(l=>{const[date,ns,...nums]=l.trim().split(',');return{date,ns:+ns,nums}});
+const to_arr=d=>d.nums.map(n=>[...n].map(Number));
+function validate_draws(ds){const e=[];if(ds.length<MIN_DRAWS)e.push(`只有 ${ds.length} 期，至少需要 ${MIN_DRAWS} 期`);
+ ds.forEach((d,i)=>{if(d.nums.length!=23)e.push(`${d.date} 有 ${d.nums.length} 个号码（应为 23）`);if(!d.nums.every(n=>/^\d{4}$/.test(n)))e.push(d.date+' 号码格式错误');if(isNaN(Date.parse(d.date)))e.push('日期无效 '+d.date);
+ if(i){const g=(Date.parse(d.date)-Date.parse(ds[i-1].date))/864e5;if(g==0)e.push('日期重复 '+d.date);if(g>10)e.push(`${ds[i-1].date} 至 ${d.date} 疑似缺期`)}});return e.slice(0,5)}
+function weighted_freq(h){const f=P.map(()=>Array(10).fill(0));let tot=0;h.forEach((d,i)=>{const w=(i+1)/23;tot+=i+1;to_arr(d).forEach(r=>r.forEach((x,p)=>f[p][x]+=w))});return f.map(r=>r.map(v=>v/tot))}
+function gap_table(h){return P.map(p=>D.map(x=>{let g=0;for(let i=h.length-1;i>=0;i--,g++)if(h[i].nums.some(n=>+n[p]==x))break;return g}))}
+const sum=n=>[...n].reduce((a,x)=>a+ +x,0),odd=n=>[...n].filter(x=>x%2).length;
+function structure_profile(h){const a=h.flatMap(d=>d.nums),s=a.map(sum).sort((x,y)=>x-y),o=[0,0,0,0,0];a.forEach(n=>o[odd(n)]++);return{lo:s[s.length*.1|0],hi:s[s.length*.9|0],odd:o.map(v=>v/a.length)}}
+const overlap=(a,b)=>P.filter(p=>a[p]==b[p]).length;
+const order=(row)=>D.slice().sort((a,b)=>row[b]-row[a]);
+function components(h){const f=weighted_freq(h),s=structure_profile(h),g=gap_table(h),all=h.flatMap(d=>d.nums),top=f.map(r=>order(r).slice(0,5));let c=[''];top.forEach(t=>c=c.flatMap(x=>t.map(y=>x+y)));
+ const raw=c.map(n=>({n,t:P.reduce((a,p)=>a+f[p][n[p]],0),r:(sum(n)>=s.lo&&sum(n)<=s.hi?.5:0)+s.odd[odd(n)]-P.reduce((a,p)=>a+g[p][n[p]],0)/40,u:-all.filter(m=>overlap(n,m)>=3).length}));
+ for(const k of['r','t','u']){const v=raw.map(x=>x[k]),lo=Math.min(...v),d=Math.max(...v)-lo||1;raw.forEach(x=>x[k]=(x[k]-lo)/d)}return raw}
+const distinct3=a=>{const o=[];for(const n of a){if(o.every(m=>overlap(n,m)<3))o.push(n);if(o.length==3)break}return o};
+function pick_top3(cs,w=[.4,.35,.25]){const r=cs.map(x=>[x.n,w[0]*x.r+w[1]*x.t+w[2]*x.u]).sort((a,b)=>b[1]-a[1]).slice(0,cs.length/4|0);return distinct3(r.map(x=>x[0]))}
+function rng(seed){let a=[...seed].reduce((h,c)=>h*31+c.charCodeAt(0)|0,7);return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
+const rnd=r=>String(r()*10000|0).padStart(4,'0');
+const byRank=rows=>{const o=rows.map(order);return[0,1,2].map(k=>o.map(x=>x[k]).join(''))};
+const pool=(h,r,n,score)=>distinct3(Array.from({length:n},()=>rnd(r)).map(x=>[x,score(x)]).sort((a,b)=>b[1]-a[1]).map(x=>x[0]));
+const S={
+'热号':h=>byRank(weighted_freq(h)),
+'冷号':h=>byRank(gap_table(h)),
+'重复上期':h=>h.at(-1).nums.slice(0,3),
+'最独特':(h,r)=>{const all=h.flatMap(d=>d.nums);return pool(h,r,300,x=>-all.reduce((a,m)=>a+(overlap(x,m)>=2),0))},
+'均衡结构':(h,r)=>pool(h,r,600,x=>(new Set(x).size==4?100:0)-Math.abs(sum(x)-18)-5*Math.abs(odd(x)-2)),
+'趋势分':h=>{const f=weighted_freq(h);return pick_top3(components(h),[0,1,0])},
+'三维评分':(h,r,cs)=>pick_top3(cs),
+'随机对照':(h,r)=>[rnd(r),rnd(r),rnd(r)]};
+const share_of=(picks,d)=>{let k=0;picks.forEach(a=>d.nums.forEach(b=>k+=overlap(a,b)));return k/(picks.length*d.nums.length*4)};
+function hit_any_prize(n,d){const r=flatten_draws([d]).find(x=>x[2]==n);return r?r[1]:null}
+function walk_forward(ds){const res={},steps=[];for(const k in S)res[k]=[];for(let i=10;i<ds.length;i++){const h=ds.slice(0,i),cs=components(h),r=rng(ds[i-1].date);steps.push({cs,d:ds[i]});for(const k in S)res[k].push(S[k](h,r,cs))}return{res,steps}}
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,q95=a=>a.sort((x,y)=>x-y)[a.length*.95|0];
+function null_random(ds){const r=rng('null');return q95(Array.from({length:3000},()=>mean(ds.map(d=>share_of([rnd(r),rnd(r),rnd(r)],d)))))}
+function time_shuffle(M){const r=rng('shuf');return q95(Array.from({length:1000},()=>{const j=M.map((_,i)=>i);for(let i=j.length-1;i;i--){const k=r()*(i+1)|0;[j[i],j[k]]=[j[k],j[i]]}return mean(M.map((row,i)=>row[j[i]]))}))}
+function tournament(wf){const ds=wf.steps.map(s=>s.d),base=null_random(ds),h=ds.length>>1;return Object.entries(wf.res).map(([name,pr])=>{const M=pr.map(p=>ds.map(d=>share_of(p,d))),v=M.map((r,i)=>r[i]),m=mean(v),t=[m>base,m>time_shuffle(M),mean(v.slice(0,h))>.1&&mean(v.slice(h))>.1];return{name,m,t,ok:t.every(x=>x)}})}
+function weight_grid(steps){const g=[[.4,.35,.25]];for(let a=0;a<=10;a++)for(let b=0;a+b<=10;b++)g.push([a/10,b/10,(10-a-b)/10]);const h=steps.length>>1,ev=(w,s)=>mean(s.map(x=>share_of(pick_top3(x.cs,w),x.d)));let best=g[0],bv=-1;for(const w of g){const v=ev(w,steps.slice(0,h));if(v>bv){bv=v;best=w}}return{n:g.length,best,train:bv,test:ev(best,steps.slice(h))}}
+const table=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}`).join('')}${r.map(a=>'<tr>'+a.map(x=>`<td>${x}`).join('')).join('')}</table>`,box=(t,b)=>`<section><h2>${t}</h2>${b}</section>`,pc=x=>(x*100).toFixed(1)+'%';
+function analyze(o,ds,note){const err=validate_draws(ds);if(err.length){$('msg').textContent=note+'质检不通过，已停止：'+err.join('；');return}
+ cache_draws(o.code,ds);const wf=walk_forward(ds),T=tournament(wf),W=weight_grid(wf.steps),picks=pick_top3(components(ds)),ok=T.filter(x=>x.ok);
+ $('msg').textContent=`${note}${o.name}：${ds.length} 期（最新 ${ds.at(-1).date}），共 ${flatten_draws(ds).length} 个号码，质检通过。`;
+ $('out').innerHTML=box('下期参考号码（三维评分）',`<div class="pearls">${picks.map((n,i)=>`<div class="pearl" style="--i:${i}">${n}</div>`).join('')}</div>`+`<p>${ok.length?'通过三关的策略：'+ok.map(x=>x.name+'（'+S[x.name](ds,rng(ds.at(-1).date),components(ds)).join('、')+'）').join('；'):'没有策略通过三关检验，以上号码和随机选号没有可证实的差别。'}</p>`)
+ +box('策略淘汰赛',table(['策略','位置命中','胜随机','胜错配','稳定','结果'],T.map(x=>[x.name,pc(x.m),...x.t.map(v=>v?'✓':'✗'),x.ok?'存活':'淘汰']))+'<p>随机期望 10%。同时测 8 个策略，偶尔有一个靠运气过关也很正常。</p>')
+ +box('权重遍历',`<p>${W.n} 组中前半段最优：风险/趋势/独特 = ${W.best.join(' / ')}。前半段 ${pc(W.train)}，后半段 ${pc(W.test)}。</p>`)}
+async function main(n){const o=choose_operator(n);if(!o||busy)return;busy=1;cur=o;document.querySelectorAll('#menu button').forEach((x,j)=>x.classList.toggle('on',j==n-1));$('out').innerHTML='';$('msg').textContent='正在抓取并分析 '+o.name+'…';
+ try{let ds,note='';try{ds=parse_draws(await fetch_draws(o.url));if(!ds.length)throw Error('无法识别数据格式')}catch(e){ds=cache_draws(o.code);note=`接口失败（${e.message}），`;if(!ds.length){$('msg').textContent=note+'也没有缓存。请用下方手动导入。';return}note+='改用缓存。'}
+ analyze(o,ds,note);if($('out').innerHTML)tab('rec')}catch(e){$('msg').textContent='出错：'+e.message}finally{busy=0}}
+function manual(){if(!cur){$('msg').textContent='请先点一个彩种。';return}const t=$('raw').value.trim();try{analyze(cur,/^[\[{]/.test(t)?parse_draws(JSON.parse(t)):from_csv(t),'手动导入。');if($('out').innerHTML)tab('rec')}catch(e){$('msg').textContent='数据读不出来，请确认复制完整。'}}
+OPERATORS.forEach((o,i)=>{const b=document.createElement('button');b.textContent=`${i+1}. ${o[0]}`;b.style.animationDelay=(.3+i*.07)+'s';b.onclick=()=>main(i+1);$('menu').append(b)});
+onkeydown=e=>{if(e.target.id!='raw'&&/^[1-6]$/.test(e.key))main(+e.key)};
+function tab(k){$('home').hidden=k!='home';$('out').hidden=!(k=='rec'||k=='bt');$('out').className=k;$('imp').hidden=k!='imp';document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.k==k))}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.k));
+</script></html>
